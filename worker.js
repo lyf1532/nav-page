@@ -31,10 +31,13 @@ function randomHex(bytes) {
 async function sha256Hex(str) {
   return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(str))));
 }
+// Cloudflare Workers 的 WebCrypto 对 PBKDF2 迭代次数上限为 100000，超过会直接抛错
+const PBKDF2_ITERATIONS = 100000;
+
 async function pbkdf2Hex(password, saltHex) {
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt: fromHex(saltHex), iterations: 210000, hash: "SHA-256" },
+    { name: "PBKDF2", salt: fromHex(saltHex), iterations: PBKDF2_ITERATIONS, hash: "SHA-256" },
     key,
     256
   );
