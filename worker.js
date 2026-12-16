@@ -61,26 +61,37 @@ async function readJson(request) {
   }
 }
 
+// 建表语句逐条执行：Cloudflare 线上 D1 的 db.exec() 按换行拆分语句，
+// 多行 CREATE TABLE 会被截断并报 "incomplete input"，所以不用 exec，改用 prepare().run()
+const SCHEMA_SQL = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    salt TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS nav_data (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+];
+
+let schemaReady = false;
+
 async function ensureSchema(db) {
-  await db.exec(`
-    CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      username TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      salt TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS sessions (
-      token_hash TEXT PRIMARY KEY,
-      user_id INTEGER NOT NULL,
-      expires_at INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS nav_data (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-  `);
+  if (!schemaReady) {
+    for (const sql of SCHEMA_SQL) {
+      await db.prepare(sql).run();
+    }
+    schemaReady = true;
+  }
   // 首次连接且库里还没有导航数据时，写入内置的默认数据，避免首页空白
   const existing = await db.prepare("SELECT key FROM nav_data WHERE key = 'links'").first();
   if (!existing) {
