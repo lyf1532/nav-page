@@ -360,12 +360,19 @@
     return a;
   }
 
+  function isSectionHidden(section) {
+    return !!(section && section.hidden);
+  }
+
   function renderCards(sections) {
     var main = $("main-content");
     main.innerHTML = "";
     sections.forEach(function (section, index) {
+      // 非编辑模式下，标记为隐藏的一级分类不显示在导航页
+      if (!editMode && isSectionHidden(section)) return;
       var sec = document.createElement("div");
       sec.className = "section";
+      if (isSectionHidden(section)) sec.classList.add("section-off");
       sec.dataset.index = index;
 
       var h2 = document.createElement("h2");
@@ -375,17 +382,22 @@
       h2.appendChild(titleSpan);
 
       if (editMode) {
+        var hiddenNow = isSectionHidden(section);
         var secOps = document.createElement("span");
         secOps.className = "section-ops";
         secOps.innerHTML =
+          '<button type="button" class="mini-btn' + (hiddenNow ? " off" : "") + '" title="' +
+          (hiddenNow ? "当前不在导航页显示，点击设为显示" : "当前在导航页显示，点击设为隐藏") + '">' +
+          (hiddenNow ? "🙈 已隐藏" : "👁️ 显示中") + "</button>" +
           '<button type="button" class="mini-btn" title="添加站点">＋ 站点</button>' +
           '<button type="button" class="mini-btn" title="添加二级分组">＋ 分组</button>' +
           '<button type="button" class="mini-btn" title="重命名分类">✏️</button>' +
           '<button type="button" class="mini-btn danger" title="删除分类">🗑️</button>';
-        secOps.querySelectorAll("button")[0].addEventListener("click", function () { openSiteModal(index, null, -1); });
-        secOps.querySelectorAll("button")[1].addEventListener("click", function () { addGroupFront(index); });
-        secOps.querySelectorAll("button")[2].addEventListener("click", function () { renameSectionFront(index); });
-        secOps.querySelectorAll("button")[3].addEventListener("click", function () { deleteSectionFront(index); });
+        secOps.querySelectorAll("button")[0].addEventListener("click", function () { toggleSectionHiddenFront(index); });
+        secOps.querySelectorAll("button")[1].addEventListener("click", function () { openSiteModal(index, null, -1); });
+        secOps.querySelectorAll("button")[2].addEventListener("click", function () { addGroupFront(index); });
+        secOps.querySelectorAll("button")[3].addEventListener("click", function () { renameSectionFront(index); });
+        secOps.querySelectorAll("button")[4].addEventListener("click", function () { deleteSectionFront(index); });
         h2.appendChild(secOps);
       }
 
@@ -446,13 +458,21 @@
     var row = $("categoryTabsRow");
     if (!row) return;
     row.innerHTML = "";
+    var visible = [];
     linksData.forEach(function (section, index) {
+      if (!editMode && isSectionHidden(section)) return;
+      visible.push({ section: section, index: index });
+    });
+    if (!visible.length) currentCategoryIndex = 0;
+    else if (currentCategoryIndex < 0 || currentCategoryIndex >= visible.length) currentCategoryIndex = 0;
+    visible.forEach(function (entry, domIndex) {
+      var section = entry.section;
       var btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "category-tab-item" + (index === currentCategoryIndex ? " active" : "");
+      btn.className = "category-tab-item" + (domIndex === currentCategoryIndex ? " active" : "");
       btn.textContent = (section.icon ? section.icon + " " : "") + section.section;
       btn.addEventListener("click", function () {
-        currentCategoryIndex = index;
+        currentCategoryIndex = domIndex;
         syncActiveTab();
         applyCategoryFilter();
       });
@@ -601,6 +621,7 @@
     var btn = $("netToggleBtn");
     if (!btn) return;
     var hasIntranet = linksData.some(function (s) {
+      if (!editMode && isSectionHidden(s)) return false;
       var direct = (s.items || []).some(function (i) { return i.intranet; });
       if (direct) return true;
       return (s.groups || []).some(function (g) {
@@ -839,6 +860,12 @@
     if (!confirm("确定删除分类「" + (linksData[sectionIndex].section || "") + "」及其所有分组和站点？")) return;
     linksData.splice(sectionIndex, 1);
     persistAndRefresh("分类已删除");
+  }
+  function toggleSectionHiddenFront(sectionIndex) {
+    var sec = linksData[sectionIndex];
+    if (!sec) return;
+    if (isSectionHidden(sec)) delete sec.hidden; else sec.hidden = true;
+    persistAndRefresh(isSectionHidden(sec) ? "分类已隐藏，导航页不再显示" : "分类已显示在导航页");
   }
   function addGroupFront(sectionIndex) {
     var sec = linksData[sectionIndex];

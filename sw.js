@@ -1,5 +1,5 @@
 /* 简易 Service Worker：静态资源缓存优先，数据/配置网络优先，保证更新及时 */
-const CACHE = "nav-page-v5";
+const CACHE = "nav-page-v6";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();

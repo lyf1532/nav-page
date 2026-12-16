@@ -74,6 +74,27 @@
     .alert.err { background: rgba(239, 68, 68, 0.1); color: #b91c1c; }
 
     .section-card { margin-bottom: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: #fbfcfe; }
+    .section-card.section-off { background: #f8fafc; }
+    .section-card.section-off .section-head .name { color: var(--secondary); }
+    .badge.off { background: rgba(100, 116, 139, 0.14); color: var(--secondary); }
+    .switch {
+      position: relative; display: inline-flex; align-items: center; gap: 6px;
+      cursor: pointer; user-select: none; font-size: 0.75rem; color: var(--secondary);
+    }
+    .switch input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    .switch .slider {
+      position: relative; width: 34px; height: 19px; border-radius: 999px;
+      background: #cbd5e1; transition: background 0.18s ease; flex-shrink: 0;
+    }
+    .switch .slider::after {
+      content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px;
+      border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+      transition: transform 0.18s ease;
+    }
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider::after { transform: translateX(15px); }
+    .switch input:focus-visible + .slider { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
+    .switch .switch-text { min-width: 3.2em; }
     .section-head {
       display: flex; align-items: center; gap: 8px; padding: 12px 14px;
       border-bottom: 1px solid var(--border); flex-wrap: wrap;
@@ -728,14 +749,21 @@
       }
       data.forEach(function (section, si) {
         var card = document.createElement("div");
-        card.className = "section-card";
+        var off = !!section.hidden;
+        card.className = "section-card" + (off ? " section-off" : "");
         var head = document.createElement("div");
         head.className = "section-head";
         var groupCount = (section.groups || []).length;
         head.innerHTML =
           '<span class="name">' + esc(section.section || "未命名分类") + "</span>" +
+          (off ? '<span class="badge off">已隐藏</span>' : "") +
           '<span class="badge">' + countItems(section) + " 个站点</span>" +
           (groupCount ? '<span class="badge">' + groupCount + " 个分组</span>" : "") +
+          '<label class="switch" title="控制该分类是否显示在导航页（保存后生效）">' +
+            '<input type="checkbox"' + (off ? "" : " checked") + ' onchange="toggleSection(' + si + ', this.checked)" />' +
+            '<span class="slider"></span>' +
+            '<span class="switch-text">' + (off ? "已隐藏" : "显示中") + "</span>" +
+          "</label>" +
           '<button class="mini" onclick="moveSection(' + si + ',-1)">↑</button>' +
           '<button class="mini" onclick="moveSection(' + si + ',1)">↓</button>' +
           '<button class="mini" onclick="editSection(' + si + ')">✏️ 重命名</button>' +
@@ -805,6 +833,13 @@
       var target = si + dir;
       if (target < 0 || target >= data.length) return;
       var tmp = data[si]; data[si] = data[target]; data[target] = tmp;
+      renderSections();
+    }
+    // 一级分类显示开关：checked = 在导航页显示，未勾选 = 隐藏（需保存后写入 D1）
+    function toggleSection(si, visible) {
+      var section = data[si];
+      if (!section) return;
+      if (visible) delete section.hidden; else section.hidden = true;
       renderSections();
     }
 

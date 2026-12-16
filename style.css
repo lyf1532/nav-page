@@ -433,6 +433,9 @@ html[data-theme="dark"] .engine-btn { background: rgba(255, 255, 255, 0.05); }
 html[data-theme="dark"] .mini-btn { background: rgba(255, 255, 255, 0.05); }
 .mini-btn:hover { color: var(--accent); border-color: var(--accent); }
 .mini-btn.danger:hover { color: var(--danger); border-color: var(--danger); }
+.mini-btn.off { background: rgba(100, 116, 139, 0.14); color: var(--text-secondary); }
+.section.section-off { opacity: 0.58; }
+.section.section-off .section-title { filter: grayscale(0.4); }
 
 /* ---------- 二级分组 ---------- */
 .group { margin: 0 0 18px; }
