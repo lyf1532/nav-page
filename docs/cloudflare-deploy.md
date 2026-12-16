@@ -1,8 +1,7 @@
 # ☁️ 无服务器部署教程（重点：Cloudflare）
 
-本项目的最大特点：**无需任何服务器、无需构建**，整个站点就是一堆静态文件
-（`index.html` / `style.css` / `main.js` / `config.js` / `links.json`），
-可以免费托管在 Cloudflare、Vercel、Netlify、GitHub Pages 等平台上。
+本项目的最大特点：**无需自建服务器、无需构建**，站点文件由 Cloudflare Workers 托管，
+导航数据保存在 **Cloudflare D1** 中。**部署时必须绑定 D1 数据库**，站点才能读取和保存导航数据。
 
 下面按“从最快到最专业”的顺序，重点讲解 **Cloudflare** 的几种部署方式。
 
@@ -28,8 +27,9 @@
 3. 后续所有部署都基于**你的 Fork 仓库**进行（注意把教程里的 `你的用户名`
    替换成你自己的 GitHub 用户名）。
 
-> 修改内容：改 `config.js`（站点名、搜索引擎、图标源等）和 `links.json`（网站数据）。
-> 不想改代码的话，部署后再用可视化后台 `https://你的域名/admin.html` 在线编辑。
+> 修改内容：改 `config.js`（站点名、搜索引擎、图标源等）；网站数据保存在 Cloudflare D1，
+> 部署后通过可视化后台 `https://你的域名/admin.html` 在线编辑。空库首次访问会自动写入
+> `seed-links.js` 中的默认示例数据。
 
 ---
 
@@ -100,7 +100,10 @@ Cloudflare 访问你的 GitHub 仓库，会自动把整个站点部署为一个
 8. 等待 1～2 分钟，部署完成后点击 **Visit site**，即可访问
    `https://你的项目名.pages.dev`。
 
-以后你只要在 GitHub 上修改 `links.json`、`config.js` 并推送，Cloudflare 会自动更新站点。
+以后你只要在 GitHub 上修改 `config.js` 并推送，Cloudflare 会自动更新站点；导航数据在 D1 中，通过后台修改即时生效。
+
+> ⚠️ 注意：本项目的数据接口 `/api/*` 与 D1 绑定由 `worker.js` 提供，**Cloudflare Pages 纯静态托管无法运行 Worker**。
+> 请优先使用 **Workers 部署**（方式 A / C / D，或 Pages 的 Workers 部署方式）并绑定 D1。
 
 ### 小技巧：清理不需要发布的文件
 
@@ -240,24 +243,24 @@ wrangler deploy
    即可**在前台直接管理**：卡片右上角 ✏️/✕ 编辑删除站点，分区标题右侧
    “＋ 站点 / ✏️ / 🗑️”管理分类。
 
-> 💡 使用方式 A / B（一键部署或 Pages 连接 Git）时，如果**没有绑定 D1**，
-> 站点仍是纯静态导航页，`admin.html` 会自动回退为 **GitHub Token 编辑模式**，
-> 功能不受影响，只是没有“注册账号”这套登录体系。
+> ⚠️ 使用方式 A / B（一键部署或连接 Git）时，也**必须绑定 D1 数据库**；
+> 未绑定时首页与后台会提示“未检测到 D1 数据库”，因为导航数据只保存在 D1 中。
 
 ---
 
 ## 常见问题 FAQ
 
-**Q1：部署成功但打开是空白/报错？**
-多半是 `links.json` 被改坏了。请用 JSON 校验工具检查（例如 json.cn），确保最后一项后面没有多余逗号。
+**Q1：部署成功但提示“未检测到 D1 数据库”？**
+请确认 `wrangler.jsonc` 中已配置 `d1_databases` 绑定（binding 为 `DB`），并已重新部署。
+若使用空数据库，首次请求会自动写入 `seed-links.js` 中的默认数据。
 
-**Q2：改了 links.json 为什么没生效？**
-- Cloudflare Pages 有几分钟缓存，可强制刷新（Ctrl+F5）；
-- 如果使用 Service Worker 离线缓存，多刷新一次即可（本项目 SW 对数据文件是网络优先）。
+**Q2：后台保存后刷新没变化？**
+- 数据保存在 D1，保存成功后刷新首页即可看到最新内容；
+- 如果使用了 Service Worker，本项目已对 `/api` 请求禁用缓存，正常无需额外处理。
 
 **Q3：后台 admin.html 怎么用？**
-访问 `https://你的域名/admin.html`，第一次输入 GitHub Token 和一个短密码。
-后台直接读写你 Fork 仓库里的 `links.json`，点“保存到 GitHub”即可在线更新。
+访问 `https://你的域名/admin.html`，首次使用注册管理员账号并登录。
+后台直接读写 Cloudflare D1，点“保存”即可在线更新；也支持导入/导出 JSON 备份和导入浏览器书签 HTML。
 
 **Q4：免费额度够吗？**
 Cloudflare Workers 免费版每天 10 万请求，Pages 无限静态请求，个人导航页完全够用。

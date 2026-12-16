@@ -10,8 +10,9 @@ window.NAV_CONFIG = {
   subtitle: "轻量 · 无服务器 · 多端部署",
   favicon: "🧭", // 浏览器标签页图标（emoji 或图标路径）
 
-  // ---------- 数据文件 ----------
-  linksFile: "links.json",
+  // ---------- 数据存储 ----------
+  // 导航数据只保存在 Cloudflare D1 中（由 worker.js 提供 /api/data 接口），
+  // 首次连接空库时会自动写入默认数据（见 seed-links.js），之后在后台编辑即可。
 
   // ---------- 主题 ----------
   // 'auto' 跟随系统 | 'light' 浅色 | 'dark' 深色

@@ -6,7 +6,6 @@
   "use strict";
 
   var CFG = window.NAV_CONFIG || {};
-  var LINKS_FILE = CFG.linksFile || "links.json";
   var DEFAULT_ICON =
     "data:image/svg+xml;base64," +
     btoa(
@@ -53,6 +52,15 @@
     return DEFAULT_ICON;
   }
   function faviconForUrl(url) { return buildFaviconUrl(getDomain(url)); }
+
+  /* ---------- 图标加载（只尝试一次，失败后不再请求） ---------- */
+  var ICON_FAIL_PREFIX = "navIconFail:";
+  function iconHasFailed(src) {
+    try { return localStorage.getItem(ICON_FAIL_PREFIX + src) === "1"; } catch (e) { return false; }
+  }
+  function iconMarkFailed(src) {
+    try { localStorage.setItem(ICON_FAIL_PREFIX + src, "1"); } catch (e) {}
+  }
 
   function safePinyin(text) {
     if (!text) return "";
@@ -253,7 +261,7 @@
     return isIntranet && item.intranet ? item.intranet : item.url;
   }
 
-  function buildCard(item, sectionIndex, itemIndex) {
+  function buildCard(item, sectionIndex, groupIndex, itemIndex) {
     var a = document.createElement("a");
     a.href = cardUrl(item);
     a.target = "_blank";
@@ -275,27 +283,37 @@
     img.className = "favicon";
     img.loading = "lazy";
     img.alt = "";
-    if (item.icon) {
-      img.src = item.icon;
-      img.onerror = function () {
-        if (!this.dataset.fallbackTried) {
-          this.dataset.fallbackTried = "1";
-          this.src = faviconForUrl(item.url);
-        } else {
-          this.src = DEFAULT_ICON;
-          this.onerror = null;
-        }
-      };
+    // 完整的图片获取流程（自定义图标 → favicon 源 → 站点 /favicon.ico → 默认图标）
+    // 每个站点只走一次：整条流程都没取到图片时打上标记，后续直接显示默认图标，不再发起请求
+    var iconSrc = item.icon || faviconForUrl(item.url);
+    if (!iconSrc || iconSrc === DEFAULT_ICON || iconHasFailed(iconSrc)) {
+      img.src = DEFAULT_ICON;
     } else {
-      img.src = faviconForUrl(item.url);
+      img.src = iconSrc;
       img.onerror = function () {
-        var domain = getDomain(item.url);
-        if (domain && !this.dataset.fallbackTried) {
-          this.dataset.fallbackTried = "1";
-          this.src = "https://" + domain + "/favicon.ico";
-        } else {
-          this.src = DEFAULT_ICON;
+        if (this.dataset.fallbackTried) {
+          // 完整流程已走完仍未获取到图片，标记后改用默认图标
+          iconMarkFailed(iconSrc);
           this.onerror = null;
+          this.src = DEFAULT_ICON;
+          return;
+        }
+        this.dataset.fallbackTried = "1";
+        var nextSrc = "";
+        if (item.icon) {
+          // 自定义图标失败：再尝试一次自动图标源
+          nextSrc = faviconForUrl(item.url);
+        } else {
+          // 自动图标源失败：再尝试站点自身的 /favicon.ico
+          var domain = getDomain(item.url);
+          if (domain) nextSrc = "https://" + domain + "/favicon.ico";
+        }
+        if (!nextSrc || nextSrc === DEFAULT_ICON) {
+          iconMarkFailed(iconSrc);
+          this.onerror = null;
+          this.src = DEFAULT_ICON;
+        } else {
+          this.src = nextSrc;
         }
       };
     }
@@ -330,12 +348,12 @@
       ops.querySelectorAll("button")[0].addEventListener("click", function (e) {
         e.preventDefault();
         e.stopPropagation();
-        openSiteModal(sectionIndex, itemIndex);
+        openSiteModal(sectionIndex, groupIndex, itemIndex);
       });
       ops.querySelectorAll("button")[1].addEventListener("click", function (e) {
         e.preventDefault();
         e.stopPropagation();
-        deleteSite(sectionIndex, itemIndex);
+        deleteSite(sectionIndex, groupIndex, itemIndex);
       });
       a.appendChild(ops);
     }
@@ -361,22 +379,65 @@
         secOps.className = "section-ops";
         secOps.innerHTML =
           '<button type="button" class="mini-btn" title="添加站点">＋ 站点</button>' +
+          '<button type="button" class="mini-btn" title="添加二级分组">＋ 分组</button>' +
           '<button type="button" class="mini-btn" title="重命名分类">✏️</button>' +
           '<button type="button" class="mini-btn danger" title="删除分类">🗑️</button>';
-        secOps.querySelectorAll("button")[0].addEventListener("click", function () { openSiteModal(index, -1); });
-        secOps.querySelectorAll("button")[1].addEventListener("click", function () { renameSectionFront(index); });
-        secOps.querySelectorAll("button")[2].addEventListener("click", function () { deleteSectionFront(index); });
+        secOps.querySelectorAll("button")[0].addEventListener("click", function () { openSiteModal(index, null, -1); });
+        secOps.querySelectorAll("button")[1].addEventListener("click", function () { addGroupFront(index); });
+        secOps.querySelectorAll("button")[2].addEventListener("click", function () { renameSectionFront(index); });
+        secOps.querySelectorAll("button")[3].addEventListener("click", function () { deleteSectionFront(index); });
         h2.appendChild(secOps);
       }
 
       sec.appendChild(h2);
 
-      var grid = document.createElement("div");
-      grid.className = "link-container";
-      (section.items || []).forEach(function (item, ii) {
-        grid.appendChild(buildCard(item, index, ii));
+      // 一级分类下的直属站点（兼容旧数据）
+      var directItems = section.items || [];
+      if (directItems.length) {
+        var grid = document.createElement("div");
+        grid.className = "link-container";
+        directItems.forEach(function (item, ii) {
+          grid.appendChild(buildCard(item, index, null, ii));
+        });
+        sec.appendChild(grid);
+      }
+
+      // 二级分组
+      (section.groups || []).forEach(function (group, gi) {
+        var groupEl = document.createElement("div");
+        groupEl.className = "group";
+        groupEl.dataset.groupIndex = gi;
+
+        var h3 = document.createElement("h3");
+        h3.className = "group-title";
+        var groupName = document.createElement("span");
+        groupName.textContent = (group.icon ? group.icon + " " : "") + (group.group || "未命名分组");
+        h3.appendChild(groupName);
+
+        if (editMode) {
+          var groupOps = document.createElement("span");
+          groupOps.className = "section-ops";
+          groupOps.innerHTML =
+            '<button type="button" class="mini-btn" title="添加站点">＋ 站点</button>' +
+            '<button type="button" class="mini-btn" title="重命名分组">✏️</button>' +
+            '<button type="button" class="mini-btn danger" title="删除分组">🗑️</button>';
+          groupOps.querySelectorAll("button")[0].addEventListener("click", function () { openSiteModal(index, gi, -1); });
+          groupOps.querySelectorAll("button")[1].addEventListener("click", function () { renameGroupFront(index, gi); });
+          groupOps.querySelectorAll("button")[2].addEventListener("click", function () { deleteGroupFront(index, gi); });
+          h3.appendChild(groupOps);
+        }
+
+        groupEl.appendChild(h3);
+
+        var groupGrid = document.createElement("div");
+        groupGrid.className = "link-container";
+        (group.items || []).forEach(function (item, ii) {
+          groupGrid.appendChild(buildCard(item, index, gi, ii));
+        });
+        groupEl.appendChild(groupGrid);
+        sec.appendChild(groupEl);
       });
-      sec.appendChild(grid);
+
       main.appendChild(sec);
     });
   }
@@ -476,6 +537,11 @@
       }
     });
 
+    document.querySelectorAll(".group").forEach(function (group) {
+      var visible = group.querySelectorAll(".card:not(.hidden)").length;
+      group.classList.toggle("group-hidden", visible === 0);
+    });
+
     document.querySelectorAll(".section").forEach(function (section) {
       var visible = section.querySelectorAll(".card:not(.hidden)").length;
       section.classList.toggle("section-hidden", visible === 0);
@@ -535,7 +601,11 @@
     var btn = $("netToggleBtn");
     if (!btn) return;
     var hasIntranet = linksData.some(function (s) {
-      return (s.items || []).some(function (i) { return i.intranet; });
+      var direct = (s.items || []).some(function (i) { return i.intranet; });
+      if (direct) return true;
+      return (s.groups || []).some(function (g) {
+        return (g.items || []).some(function (i) { return i.intranet; });
+      });
     });
     btn.hidden = !(CFG.enableIntranet && hasIntranet);
     btn.textContent = isIntranet ? "🏠 内网" : "🌐 外网";
@@ -596,8 +666,8 @@
     var footer = $("footerText");
     if (footer) {
       footer.textContent = backendConfigured
-        ? (loggedUser ? "已登录：" + loggedUser + " · 数据保存在云端" : "登录后可前台管理 · 数据保存在云端")
-        : "数据配置：links.json · 全局设置：config.js";
+        ? (loggedUser ? "已登录：" + loggedUser + " · 数据保存在 Cloudflare D1" : "登录后可前台管理 · 数据保存在 Cloudflare D1")
+        : "未检测到 D1 数据库 · 数据仅保存在 Cloudflare D1";
     }
   }
 
@@ -670,17 +740,54 @@
   }
 
   /* ---------- 前台管理：增删改 ---------- */
-  function openSiteModal(sectionIndex, itemIndex) {
-    editing = { type: "item", sectionIndex: sectionIndex, itemIndex: itemIndex };
-    $("editTitle").textContent = itemIndex === -1 ? "添加站点 → " + linksData[sectionIndex].section : "编辑站点";
-    $("e_title").value = itemIndex === -1 ? "" : (linksData[sectionIndex].items[itemIndex].title || "");
-    $("e_url").value = itemIndex === -1 ? "" : (linksData[sectionIndex].items[itemIndex].url || "");
-    $("e_intranet").value = itemIndex === -1 ? "" : (linksData[sectionIndex].items[itemIndex].intranet || "");
-    $("e_desc").value = itemIndex === -1 ? "" : (linksData[sectionIndex].items[itemIndex].desc || "");
-    $("e_keywords").value = itemIndex === -1 ? "" : (linksData[sectionIndex].items[itemIndex].keywords || linksData[sectionIndex].items[itemIndex]["data-desc"] || "");
-    $("e_icon").value = itemIndex === -1 ? "" : (linksData[sectionIndex].items[itemIndex].icon || "");
+  function getItemsAt(sectionIndex, groupIndex) {
+    var sec = linksData[sectionIndex];
+    if (!sec) return [];
+    if (groupIndex === null || groupIndex === undefined || groupIndex === -1) {
+      if (!Array.isArray(sec.items)) sec.items = [];
+      return sec.items;
+    }
+    var group = (sec.groups || [])[groupIndex];
+    if (!group) return [];
+    if (!Array.isArray(group.items)) group.items = [];
+    return group.items;
+  }
+
+  function groupTargetName(sectionIndex, groupIndex) {
+    var sec = linksData[sectionIndex];
+    if (!sec) return "";
+    if (groupIndex === null || groupIndex === undefined || groupIndex === -1) return sec.section || "";
+    var group = (sec.groups || [])[groupIndex];
+    return group ? (group.group || "") : "";
+  }
+
+  function openSiteModal(sectionIndex, groupIndex, itemIndex) {
+    editing = { type: "item", sectionIndex: sectionIndex, groupIndex: groupIndex, itemIndex: itemIndex };
+    var targetName = groupTargetName(sectionIndex, groupIndex);
+    var items = getItemsAt(sectionIndex, groupIndex);
+    var current = itemIndex === -1 ? null : items[itemIndex];
+    $("editTitle").textContent = itemIndex === -1 ? "添加站点 → " + targetName : "编辑站点";
+    $("e_title").value = current ? (current.title || "") : "";
+    $("e_url").value = current ? (current.url || "") : "";
+    $("e_intranet").value = current ? (current.intranet || "") : "";
+    $("e_desc").value = current ? (current.desc || "") : "";
+    $("e_keywords").value = current ? (current.keywords || current["data-desc"] || "") : "";
+    $("e_icon").value = current ? (current.icon || "") : "";
+    updateEditIconPreview();
     $("editMask").hidden = false;
     setTimeout(function () { $("e_title").focus(); }, 50);
+  }
+  function updateEditIconPreview() {
+    var val = $("e_icon").value.trim();
+    var img = $("e_iconPreview");
+    if (!img) return;
+    if (val) {
+      img.src = val;
+      img.hidden = false;
+    } else {
+      img.hidden = true;
+      img.removeAttribute("src");
+    }
   }
   function closeEditModal() {
     $("editMask").hidden = true;
@@ -699,18 +806,21 @@
     if ($("e_intranet").value.trim()) item.intranet = $("e_intranet").value.trim();
     if ($("e_icon").value.trim()) item.icon = $("e_icon").value.trim();
 
+    var items = getItemsAt(editing.sectionIndex, editing.groupIndex);
     if (editing.itemIndex === -1) {
-      linksData[editing.sectionIndex].items.push(item);
+      items.push(item);
     } else {
-      linksData[editing.sectionIndex].items[editing.itemIndex] = item;
+      items[editing.itemIndex] = item;
     }
     closeEditModal();
     persistAndRefresh("站点已保存");
   }
-  function deleteSite(sectionIndex, itemIndex) {
-    var item = linksData[sectionIndex].items[itemIndex];
+  function deleteSite(sectionIndex, groupIndex, itemIndex) {
+    var items = getItemsAt(sectionIndex, groupIndex);
+    var item = items[itemIndex];
+    if (!item) return;
     if (!confirm("确定删除站点「" + (item.title || "") + "」？")) return;
-    linksData[sectionIndex].items.splice(itemIndex, 1);
+    items.splice(itemIndex, 1);
     persistAndRefresh("站点已删除");
   }
   function addSectionFront() {
@@ -726,9 +836,33 @@
     persistAndRefresh("分类已重命名");
   }
   function deleteSectionFront(sectionIndex) {
-    if (!confirm("确定删除分类「" + (linksData[sectionIndex].section || "") + "」及其所有站点？")) return;
+    if (!confirm("确定删除分类「" + (linksData[sectionIndex].section || "") + "」及其所有分组和站点？")) return;
     linksData.splice(sectionIndex, 1);
     persistAndRefresh("分类已删除");
+  }
+  function addGroupFront(sectionIndex) {
+    var sec = linksData[sectionIndex];
+    var name = prompt("新二级分组名称（所属：" + (sec.section || "") + "）：");
+    if (!name) return;
+    if (!Array.isArray(sec.groups)) sec.groups = [];
+    sec.groups.push({ group: name.trim(), icon: "📁", items: [] });
+    persistAndRefresh("分组已添加");
+  }
+  function renameGroupFront(sectionIndex, groupIndex) {
+    var group = (linksData[sectionIndex].groups || [])[groupIndex];
+    if (!group) return;
+    var name = prompt("重命名分组：", group.group || "");
+    if (!name) return;
+    group.group = name.trim();
+    persistAndRefresh("分组已重命名");
+  }
+  function deleteGroupFront(sectionIndex, groupIndex) {
+    var sec = linksData[sectionIndex];
+    var group = (sec.groups || [])[groupIndex];
+    if (!group) return;
+    if (!confirm("确定删除分组「" + (group.group || "") + "」及其所有站点？")) return;
+    sec.groups.splice(groupIndex, 1);
+    persistAndRefresh("分组已删除");
   }
   function persistAndRefresh(msg) {
     NavAdmin.putData(linksData)
@@ -764,6 +898,24 @@
     $("editSaveBtn").addEventListener("click", saveSiteModal);
     $("editCancelBtn").addEventListener("click", closeEditModal);
     $("editMask").addEventListener("click", function (e) { if (e.target === $("editMask")) closeEditModal(); });
+    $("e_icon").addEventListener("input", updateEditIconPreview);
+    $("e_iconPickBtn").addEventListener("click", function () { $("e_iconFile").click(); });
+    $("e_iconClearBtn").addEventListener("click", function () {
+      $("e_icon").value = "";
+      updateEditIconPreview();
+    });
+    $("e_iconFile").addEventListener("change", function () {
+      var file = this.files && this.files[0];
+      this.value = "";
+      if (!file || !window.NavAdmin || !NavAdmin.readIconFile) return;
+      NavAdmin.readIconFile(file)
+        .then(function (dataUrl) {
+          $("e_icon").value = dataUrl;
+          updateEditIconPreview();
+          toast("图标已上传，保存后生效");
+        })
+        .catch(function (e) { toast("图标处理失败：" + (e && e.message ? e.message : e)); });
+    });
 
     var input = $("searchInput");
     input.addEventListener("input", filterLinks);
@@ -811,25 +963,12 @@
     }
   }
 
-  /* ---------- 数据加载 ---------- */
-  function loadStaticLinks() {
-    fetch(LINKS_FILE + "?t=" + Date.now())
-      .then(function (res) {
-        if (!res.ok) throw new Error("加载 " + LINKS_FILE + " 失败：" + res.status);
-        return res.json();
-      })
-      .then(function (data) {
-        linksData = data || [];
-        refresh();
-      })
-      .catch(function (err) {
-        var main = $("main-content");
-        if (main) {
-          main.innerHTML =
-            '<div class="no-result">⚠️ ' + (err && err.message ? err.message : "数据加载失败") +
-            '。请检查 ' + LINKS_FILE + ' 是否存在且格式正确。</div>';
-        }
-      });
+  /* ---------- 数据加载（唯一数据源：Cloudflare D1） ---------- */
+  function showLoadError(msg) {
+    var main = $("main-content");
+    if (main) {
+      main.innerHTML = '<div class="no-result">⚠️ ' + msg + "</div>";
+    }
   }
 
   function loadBackendData() {
@@ -843,10 +982,14 @@
           linksData = [];
           refresh();
         } else {
-          toast("云端数据加载失败，回退到本地 " + LINKS_FILE);
-          loadStaticLinks();
+          showLoadError("加载 D1 数据失败：" + (err && err.message ? err.message : "未知错误") + "。请稍后刷新重试。");
         }
       });
+  }
+
+  function showBackendMissing() {
+    showLoadError("未检测到 D1 数据后端：本导航页的数据只保存在 Cloudflare D1 中，请通过 Cloudflare Workers 部署并绑定 D1 数据库（见 docs/cloudflare-deploy.md）。");
+    updateManageUI();
   }
 
   /* ---------- Service Worker ---------- */
@@ -884,7 +1027,7 @@
               .catch(function () { updateManageUI(); });
           }
         } else {
-          loadStaticLinks();
+          showBackendMissing();
         }
       });
   }

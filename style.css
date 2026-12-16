@@ -412,6 +412,7 @@ html[data-theme="dark"] .engine-btn { background: rgba(255, 255, 255, 0.05); }
   border-image: linear-gradient(180deg, var(--accent), var(--accent-2)) 1;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 .section-ops {
@@ -432,6 +433,22 @@ html[data-theme="dark"] .engine-btn { background: rgba(255, 255, 255, 0.05); }
 html[data-theme="dark"] .mini-btn { background: rgba(255, 255, 255, 0.05); }
 .mini-btn:hover { color: var(--accent); border-color: var(--accent); }
 .mini-btn.danger:hover { color: var(--danger); border-color: var(--danger); }
+
+/* ---------- 二级分组 ---------- */
+.group { margin: 0 0 18px; }
+.group-title {
+  margin: 0 0 10px;
+  padding-left: 10px;
+  border-left: 3px solid var(--border);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.group-hidden { display: none; }
 
 .link-container {
   display: grid;
@@ -687,6 +704,32 @@ html[data-theme="dark"] .field input { background: rgba(255, 255, 255, 0.06); }
   align-items: center;
   margin-top: 18px;
 }
+.icon-input-row { display: flex; align-items: center; gap: 8px; }
+.icon-input-row input { flex: 1; min-width: 0; }
+.icon-preview {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.32);
+  object-fit: contain;
+}
+.icon-mini-btn {
+  flex-shrink: 0;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.28);
+  color: var(--text-secondary);
+  border-radius: 11px;
+  padding: 9px 10px;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-family: inherit;
+  transition: all 0.15s ease;
+}
+html[data-theme="dark"] .icon-mini-btn { background: rgba(255, 255, 255, 0.06); }
+.icon-mini-btn:hover { color: var(--text); border-color: var(--accent); }
+.field-hint { margin-top: 6px; font-size: 0.75rem; line-height: 1.5; color: var(--text-secondary); }
 .modal-actions button {
   border: 1px solid var(--glass-border);
   background: rgba(255, 255, 255, 0.28);

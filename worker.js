@@ -2,14 +2,16 @@
  *  Cloudflare Worker 入口
  *  ---------------------------------------------------------
  *  1. 把整个仓库作为静态站点托管（配合 wrangler.jsonc 的 assets）
- *  2. 提供可选的无服务器后端 API（需要绑定 D1，见 docs）：
+ *  2. 提供无服务器后端 API（需要绑定 D1，见 docs）：
  *     - 账号体系：首次注册即管理员、登录、退出、改密
- *     - 导航数据：读取 / 保存 links 数据
+ *     - 导航数据：读写 D1 中的导航数据（唯一数据源）
  *
- *  若未绑定 D1（env.DB 不存在），静态站点照常工作，
- *  /api/setup/status 会返回 configured: false，前端自动回退到
- *  纯静态模式（admin.html 使用 GitHub Token 编辑方式）。
+ *  若未绑定 D1（env.DB 不存在），静态资源仍可访问，但
+ *  /api/setup/status 会返回 configured: false，前端会提示
+ *  需要绑定 D1 数据库。
  * ========================================================= */
+
+import seedLinks from "./seed-links.js";
 
 const enc = new TextEncoder();
 
@@ -79,6 +81,14 @@ async function ensureSchema(db) {
       updated_at TEXT NOT NULL
     );
   `);
+  // 首次连接且库里还没有导航数据时，写入内置的默认数据，避免首页空白
+  const existing = await db.prepare("SELECT key FROM nav_data WHERE key = 'links'").first();
+  if (!existing) {
+    await db
+      .prepare("INSERT OR IGNORE INTO nav_data (key, value, updated_at) VALUES ('links', ?, ?)")
+      .bind(JSON.stringify(seedLinks, null, 2), new Date().toISOString())
+      .run();
+  }
 }
 
 async function createSession(db, userId) {

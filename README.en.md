@@ -20,9 +20,9 @@ Live demo: <https://yy99527.github.io/nav-page/>
 
 ## ✨ Features
 
-- 🚀 **No server required** — static files only; free on Cloudflare / Vercel / Netlify / GitHub Pages
-- ⚡ **One-click Cloudflare deploy** — fork, click, authorize Cloudflare, done
-- 🧩 **Data-driven** — sites in `links.json`, settings in `config.js`
+- 🚀 **No server to manage** — Cloudflare Workers + D1, free tier is enough
+- ⚡ **One-click Cloudflare deploy** — fork, click, authorize Cloudflare, bind D1, done
+- 🧩 **Data-driven** — navigation data lives in Cloudflare D1, settings in `config.js`
 - 🔍 **Multi-engine search** — grouped engines (web / dev / video / music / shopping)
 - 📌 **Instant filtering** — match title, description, **pinyin and initials** (e.g. `bili` → Bilibili)
 - 🖼️ **Auto favicons** — Google / DuckDuckGo providers, custom icons, optional proxy
@@ -42,8 +42,8 @@ Live demo: <https://yy99527.github.io/nav-page/>
 
 1. **Fork** this repo.
 2. Edit `config.js` (site title, search engines, favicon provider, background, …).
-3. Edit `links.json` (categories and sites).
-4. Deploy — Cloudflare is recommended:
+3. Bind a Cloudflare D1 database (see the deploy guide). On first run the empty database is seeded from `seed-links.js`.
+4. Deploy — Cloudflare Workers is required (bind D1 to enable `/api`):
 
    ```text
    https://deploy.workers.cloudflare.com/?url=https://github.com/YOUR_USERNAME/nav-page
@@ -61,7 +61,7 @@ Full deployment guides:
 
 ## 📁 Data Format
 
-`links.json`:
+`seed-links.js` (initial data seeded into an empty D1 database):
 
 ```json
 [
@@ -97,19 +97,22 @@ Full deployment guides:
 
 Open `https://your-domain/admin.html`:
 
-- **Serverless backend mode (Cloudflare D1)**: register once as the admin account,
-  then login is required to edit. After login, you can also click “✏️ Edit” on the
-  home page to manage sites in place. See
+- **Cloudflare D1 backend (required)**: navigation data is stored only in D1.
+  Register once as the admin account, then login is required to edit. After login,
+  you can also click “✏️ Edit” on the home page to manage sites in place. See
   [docs/cloudflare-deploy.md](docs/cloudflare-deploy.md).
-- **Static fallback mode**: without D1 (GitHub Pages / Vercel / Netlify), the admin
-  panel falls back to GitHub Token editing and writes `links.json` back to your repo.
+- Without a D1 binding both the home page and admin panel show a “D1 not configured” notice.
 
 ---
 
 ## 🖥️ Local Preview
 
 ```bash
-python3 -m http.server 8080
+npx wrangler dev
+```
+
+Then open `http://localhost:8787` (`wrangler dev` provides the `/api` endpoints and a local D1 database).
+A plain static server (e.g. `python -m http.server`) has no D1 API and will show the “D1 not configured” notice.
 # or
 npx serve .
 ```

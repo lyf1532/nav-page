@@ -1,5 +1,5 @@
 /* 简易 Service Worker：静态资源缓存优先，数据/配置网络优先，保证更新及时 */
-const CACHE = "nav-page-v1";
+const CACHE = "nav-page-v5";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
@@ -19,8 +19,11 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // 数据与配置始终网络优先，离线时回退缓存
-  if (/links\.json$|config\.js$/.test(url.pathname)) {
+  // 接口请求不走缓存，始终以 D1 为准
+  if (url.pathname.startsWith("/api/")) return;
+
+  // 配置始终网络优先，离线时回退缓存
+  if (/config\.js$/.test(url.pathname)) {
     event.respondWith(
       fetch(request)
         .then((res) => {

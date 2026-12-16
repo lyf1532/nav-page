@@ -91,7 +91,24 @@
     .item-row .u { color: var(--secondary); font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .item-actions { display: flex; gap: 4px; }
     .badge { font-size: 0.7rem; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
-    .add-row { margin: 8px 14px; }
+    .add-row { margin: 8px 14px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .group-card {
+      margin: 10px 14px; border: 1px solid var(--border); border-left: 3px solid var(--accent);
+      border-radius: 10px; background: var(--surface); overflow: hidden;
+    }
+    .group-head {
+      display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+      background: #f8fafc; border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .group-head .gname { font-weight: 600; flex: 1; min-width: 100px; font-size: 0.88rem; }
+    .group-card .item-row { padding: 8px 12px; }
+    .group-card .add-row { margin: 8px 12px; }
+    .bm-options label {
+      display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+      font-size: 0.85rem; color: var(--text); cursor: pointer;
+    }
+    .bm-options input { width: auto; margin: 0; }
+    [hidden] { display: none !important; }
     @media (max-width: 640px) {
       .item-row { grid-template-columns: 28px 1fr auto; }
       .item-row .d, .item-row .u { display: none; }
@@ -110,6 +127,12 @@
     .mode-tabs { display: flex; gap: 0; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
     .mode-tabs button { flex: 1; border: none; border-radius: 0; padding: 10px; background: var(--surface); }
     .mode-tabs button.active { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+    .icon-row { display: flex; align-items: center; gap: 8px; }
+    .icon-row #f_icon { flex: 1; width: auto; min-width: 0; }
+    .icon-preview {
+      width: 40px; height: 40px; flex-shrink: 0; border-radius: 10px;
+      border: 1px solid var(--border); background: #f8fafc; object-fit: contain;
+    }
   </style>
 </head>
 <body>
@@ -141,31 +164,13 @@
       </div>
     </div>
 
-    <!-- GitHub Token 登录（纯静态回退） -->
-    <div id="githubPanel" class="panel auth-form" hidden>
-      <h1>🔑 GitHub Token 登录</h1>
-      <p class="muted">当前为纯静态部署（无后端），使用 GitHub Token 直接读写仓库里的 links.json。</p>
-      <div id="githubAlert"></div>
-      <div class="field">
-        <label>GitHub 仓库（用户名/仓库名）</label>
-        <input id="repoInput" placeholder="例如 yy99527/nav-page" />
-      </div>
-      <div class="field">
-        <label>GitHub Token（Fine-grained，Contents 读写权限）</label>
-        <input id="tokenInput" type="password" placeholder="github_pat_..." />
-      </div>
-      <div class="field">
-        <label>短密码（保存在本浏览器，用于下次快速进入）</label>
-        <input id="pwdInput" type="password" placeholder="自定义短密码" />
-      </div>
-      <div class="hint">
-        如何创建 Token：GitHub → Settings → Developer settings → Personal access tokens →
-        Fine-grained tokens → Generate new token → 仅选择本仓库 → Repository permissions →
-        Contents 设为 <b>Read and write</b>。
-      </div>
-      <div class="actions" style="display:flex; gap:10px; margin-top:16px; justify-content:flex-end;">
-        <button class="primary" onclick="doGithubLogin()">进入后台</button>
-      </div>
+    <!-- 未配置 D1 提示 -->
+    <div id="configPanel" class="panel auth-form" hidden>
+      <h1>⚠️ 未检测到 D1 数据库</h1>
+      <p class="muted">
+        导航数据只保存在 Cloudflare D1 中，后台管理依赖 Worker 提供的 API。
+        请按 <b>docs/cloudflare-deploy.md</b> 绑定 D1 数据库并重新部署后再访问本页面。
+      </p>
     </div>
 
     <!-- 编辑 -->
@@ -187,6 +192,7 @@
         <button onclick="exportJSON()">⬇️ 导出 JSON</button>
         <button onclick="document.getElementById('importFile').click()">⬆️ 导入 JSON</button>
         <input type="file" id="importFile" accept=".json,application/json" hidden onchange="importJSON(this)" />
+        <button onclick="openBookmarkModal()">🔖 导入书签 HTML</button>
       </div>
       <div id="alertBox"></div>
       <div id="sections"></div>
@@ -198,32 +204,68 @@
     <div class="modal">
       <h3 id="modalTitle">编辑</h3>
       <div class="field">
-        <label>标题 *</label>
+        <label id="f_titleLabel">标题 *</label>
         <input id="f_title" />
       </div>
-      <div class="field">
-        <label>网址 *（https://...）</label>
-        <input id="f_url" placeholder="https://" />
-      </div>
-      <div class="field">
-        <label>内网地址（可选，开启内外网切换时生效）</label>
-        <input id="f_intranet" placeholder="http://192.168.x.x:端口/" />
-      </div>
-      <div class="field">
-        <label>简介</label>
-        <input id="f_desc" />
-      </div>
-      <div class="field">
-        <label>关键词（用于站内搜索，空格分隔）</label>
-        <input id="f_keywords" placeholder="例如：b站 视频 弹幕" />
-      </div>
-      <div class="field">
-        <label>自定义图标（可选，填图标 URL 或本地路径）</label>
-        <input id="f_icon" placeholder="留空则自动抓取 favicon" />
+      <div id="itemOnlyFields">
+        <div class="field">
+          <label>网址 *（https://...）</label>
+          <input id="f_url" placeholder="https://" />
+        </div>
+        <div class="field">
+          <label>内网地址（可选，开启内外网切换时生效）</label>
+          <input id="f_intranet" placeholder="http://192.168.x.x:端口/" />
+        </div>
+        <div class="field">
+          <label>简介</label>
+          <input id="f_desc" />
+        </div>
+        <div class="field">
+          <label>关键词（用于站内搜索，空格分隔）</label>
+          <input id="f_keywords" placeholder="例如：b站 视频 弹幕" />
+        </div>
+        <div class="field">
+          <label>站点图标（可选，可填图片 URL 或手动上传）</label>
+          <div class="icon-row">
+            <img id="f_iconPreview" class="icon-preview" alt="" hidden />
+            <input id="f_icon" placeholder="留空则自动获取一次；也可填图片 URL" />
+            <button type="button" class="mini" onclick="document.getElementById('f_iconFile').click()">📤 上传</button>
+            <button type="button" class="mini" onclick="clearIconInput()" title="清除图标">✕</button>
+          </div>
+          <input type="file" id="f_iconFile" accept="image/*" hidden onchange="onIconFileChange(this)" />
+          <div class="hint">上传图片会压缩为 64×64 图标并保存到 D1；自动获取失败后不会再重试，可在此手动上传。</div>
+        </div>
       </div>
       <div class="actions">
         <button onclick="closeModal()">取消</button>
         <button class="primary" id="modalSaveBtn">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 导入浏览器书签 HTML 弹窗 -->
+  <div id="bmMask" class="modal-mask" hidden>
+    <div class="modal">
+      <h3>🔖 导入浏览器收藏</h3>
+      <div class="hint" style="margin-bottom:14px;">
+        在浏览器书签管理器（收藏夹）中选择「导出书签」得到 HTML 文件后在此导入。<br>
+        映射规则：收藏夹栏中的文件夹 → 一级分类，其子文件夹 → 二级分组；直接收藏的链接 → 分类直属站点；超过两级的子文件夹会合并到所在二级分组。
+      </div>
+      <div class="field">
+        <label>选择书签 HTML 文件（Chrome / Edge / Firefox 导出）</label>
+        <input id="bmFile" type="file" accept=".html,.htm,text/html" />
+      </div>
+      <div class="field">
+        <label>导入方式</label>
+        <div class="bm-options">
+          <label><input type="radio" name="bmMode" value="merge" checked /> 合并到现有数据（同名分类/分组追加，按网址去重）</label>
+          <label><input type="radio" name="bmMode" value="replace" /> 替换现有数据（清空当前所有分类后导入）</label>
+        </div>
+      </div>
+      <div class="hint" id="bmInfo"></div>
+      <div class="actions">
+        <button onclick="closeBookmarkModal()">取消</button>
+        <button class="primary" onclick="importBookmarkHTML()">导入</button>
       </div>
     </div>
   </div>
@@ -249,11 +291,6 @@
 
   <script src="nav-admin.js"></script>
   <script>
-    var DEFAULT_REPO = "yy99527/nav-page";
-    var repo = localStorage.getItem("navAdminRepo") || DEFAULT_REPO;
-    var githubToken = localStorage.getItem("navAdminToken") || "";
-    var shortPwd = localStorage.getItem("navAdminPwd") || "";
-    var mode = null; // backend | github
     var authMode = "login"; // login | register
     var data = [];
     var editing = null;
@@ -264,7 +301,6 @@
       el.innerHTML = '<div class="alert ' + (ok ? "ok" : "err") + '">' + msg + "</div>";
       if (ok) setTimeout(function () { el.innerHTML = ""; }, 5000);
     }
-    function b64encode(str) { return btoa(unescape(encodeURIComponent(str))); }
     function esc(s) {
       return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
         return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -305,128 +341,52 @@
     }
 
     function doLogout() {
-      if (mode === "backend") {
-        NavAdmin.logout().then(function () {
-          showAuthPanel();
-        });
-      } else {
-        localStorage.removeItem("navAdminToken");
-        localStorage.removeItem("navAdminPwd");
-        githubToken = ""; shortPwd = "";
-        showGithubPanel();
-      }
-    }
-
-    /* ---------- GitHub 回退登录 ---------- */
-    function doGithubLogin() {
-      var r = $("repoInput").value.trim();
-      var t = $("tokenInput").value.trim();
-      var p = $("pwdInput").value.trim();
-      if (!r || !t || !p) { alertInto($("githubAlert"), "请完整填写仓库、Token 和短密码", false); return; }
-      repo = r; githubToken = t; shortPwd = p;
-      localStorage.setItem("navAdminRepo", repo);
-      localStorage.setItem("navAdminToken", githubToken);
-      localStorage.setItem("navAdminPwd", shortPwd);
-      enterEditor(null);
-      loadData();
+      NavAdmin.logout().then(function () {
+        showAuthPanel();
+      });
     }
 
     /* ---------- 面板切换 ---------- */
     function showAuthPanel() {
       $("authPanel").hidden = false;
-      $("githubPanel").hidden = true;
+      $("configPanel").hidden = true;
       $("editorPanel").hidden = true;
       renderAuthPanel();
     }
-    function showGithubPanel() {
+    function showConfigPanel() {
       $("authPanel").hidden = true;
-      $("githubPanel").hidden = false;
+      $("configPanel").hidden = false;
       $("editorPanel").hidden = true;
-      $("repoInput").value = repo || DEFAULT_REPO;
     }
     function enterEditor(username) {
       $("authPanel").hidden = true;
-      $("githubPanel").hidden = true;
+      $("configPanel").hidden = true;
       $("editorPanel").hidden = false;
-      $("pwdBtn").hidden = mode !== "backend";
-      if (mode === "backend") {
-        $("repoLabel").textContent = "无服务器后端模式 · 管理员：" + (username || "已登录") + " · 数据保存在 Cloudflare D1";
-      } else {
-        $("repoLabel").textContent = "纯静态回退模式 · 仓库：" + repo + " · 数据文件：links.json";
-      }
+      $("pwdBtn").hidden = false;
+      $("repoLabel").textContent = "Cloudflare D1 后端 · 管理员：" + (username || "已登录") + " · 数据保存在 Cloudflare D1";
     }
 
-    /* ---------- 数据加载 / 保存 ---------- */
+    /* ---------- 数据加载 / 保存（唯一数据源：Cloudflare D1） ---------- */
     function loadData() {
-      if (mode === "backend") {
-        NavAdmin.getData()
-          .then(function (res) { data = res.links || []; renderSections(); alertInto($("alertBox"), "已从云端加载 " + data.length + " 个分类", true); })
-          .catch(function (e) {
-            if (e.status === 404) { data = []; renderSections(); alertInto($("alertBox"), "云端暂无数据，请新建分类后保存", true); }
-            else { alertInto($("alertBox"), "加载失败：" + e.message, false); }
-          });
-        return;
-      }
-
-      fetch("https://api.github.com/repos/" + repo + "/contents/links.json", {
-        headers: { Authorization: "token " + githubToken, Accept: "application/vnd.github+json" }
-      })
-        .then(function (res) {
-          if (res.status === 401 || res.status === 403) throw new Error("Token 无效或权限不足，请重新登录");
-          if (res.status === 404) throw new Error("仓库中还没有 links.json，请先保存一次");
-          if (!res.ok) throw new Error("GitHub API 错误：" + res.status);
-          return res.json();
-        })
-        .then(function (file) {
-          data = JSON.parse(decodeURIComponent(escape(atob(file.content.replace(/\s/g, "")))));
-          renderSections();
-          alertInto($("alertBox"), "已从 GitHub 加载 " + data.length + " 个分类", true);
-        })
-        .catch(function (err) {
-          alertInto($("alertBox"), "加载失败：" + err.message, false);
-          renderSections();
+      NavAdmin.getData()
+        .then(function (res) { data = res.links || []; renderSections(); alertInto($("alertBox"), "已从 D1 加载 " + data.length + " 个分类", true); })
+        .catch(function (e) {
+          if (e.status === 404) { data = []; renderSections(); alertInto($("alertBox"), "D1 暂无数据，请新建分类或导入备份后保存", true); }
+          else { alertInto($("alertBox"), "加载失败：" + e.message, false); }
         });
     }
 
     function saveData() {
-      if (mode === "backend") {
-        NavAdmin.putData(data)
-          .then(function () { alertInto($("alertBox"), "已保存到云端 ✅ 导航页会自动读取最新数据", true); })
-          .catch(function (e) { alertInto($("alertBox"), "保存失败：" + e.message, false); });
-        return;
-      }
-
-      if (!githubToken) { alertInto($("alertBox"), "请先登录", false); return; }
-      var content = JSON.stringify(data, null, 2);
-      var url = "https://api.github.com/repos/" + repo + "/contents/links.json";
-      fetch(url, { headers: { Authorization: "token " + githubToken, Accept: "application/vnd.github+json" } })
-        .then(function (res) {
-          if (res.status === 404) return { sha: null };
-          if (!res.ok) throw new Error("读取文件失败：" + res.status);
-          return res.json();
-        })
-        .then(function (file) {
-          var body = { message: "docs: 更新导航数据 links.json", content: b64encode(content), branch: "main" };
-          if (file.sha) body.sha = file.sha;
-          return fetch(url, {
-            method: "PUT",
-            headers: { Authorization: "token " + githubToken, Accept: "application/vnd.github+json" },
-            body: JSON.stringify(body)
-          });
-        })
-        .then(function (res) {
-          if (!res.ok) return res.json().then(function (j) { throw new Error(j.message || res.status); });
-          return res.json();
-        })
-        .then(function () { alertInto($("alertBox"), "已保存到 GitHub ✅ 导航页约 1 分钟后生效", true); })
-        .catch(function (err) { alertInto($("alertBox"), "保存失败：" + err.message, false); });
+      NavAdmin.putData(data)
+        .then(function () { alertInto($("alertBox"), "已保存到 D1 ✅ 导航页会自动读取最新数据", true); })
+        .catch(function (e) { alertInto($("alertBox"), "保存失败：" + e.message, false); });
     }
 
     function exportJSON() {
       var blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
       var a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "links.json";
+      a.download = "nav-backup.json";
       a.click();
       URL.revokeObjectURL(a.href);
     }
@@ -449,7 +409,316 @@
       input.value = "";
     }
 
+    /* ---------- 浏览器收藏 HTML 导入 ---------- */
+    var BROWSER_ROOT_FOLDER_RE = /^(bookmarks\s+bar|bookmarks\s+toolbar|bookmarks\s+menu|other\s+bookmarks|mobile\s+bookmarks|favorites\s+bar|favorites\s+toolbar|other\s+favorites|收藏夹栏|收藏夹|书签栏|书签工具栏|书签菜单|其他收藏夹|其他书签|移动设备书签|我的最爱|書籤工具列|書籤列)$/i;
+
+    function isBrowserRootFolder(name) {
+      return BROWSER_ROOT_FOLDER_RE.test(String(name || "").trim());
+    }
+
+    function browserRootLabel(name) {
+      var n = String(name || "").trim();
+      if (/bookmarks\s+bar|favorites\s+bar|收藏夹栏|书签栏|我的最爱/i.test(n)) return "收藏夹栏";
+      if (/other\s+bookmarks|other\s+favorites|其他收藏夹|其他书签/i.test(n)) return "其他收藏";
+      if (/mobile\s+bookmarks|移动设备书签/i.test(n)) return "移动设备收藏";
+      if (/bookmarks\s+toolbar|favorites\s+toolbar|书签工具栏|書籤工具列/i.test(n)) return "书签工具栏";
+      if (/bookmarks\s+menu|书签菜单/i.test(n)) return "书签菜单";
+      return n || "未分类";
+    }
+
+    function decodeBookmarkText(s) {
+      var el = document.createElement("div");
+      el.innerHTML = String(s || "").replace(/<[^>]*>/g, "");
+      return (el.textContent || "").replace(/\s+/g, " ").trim();
+    }
+
+    function bookmarkUrlKey(url) {
+      return String(url || "").trim().toLowerCase().replace(/\/+$/, "");
+    }
+
+    /* 解析 Netscape Bookmark HTML 为文件夹树 */
+    function parseBookmarkHTML(html) {
+      var root = { name: "", items: [], folders: [] };
+      var stack = [root];
+      var pendingName = null;
+      var re = /<DL\b[^>]*>|<\/DL\s*>|<H3\b[^>]*>([\s\S]*?)<\/H3\s*>|<A\b([^>]*)>([\s\S]*?)<\/A\s*>/gi;
+      var m;
+      while ((m = re.exec(html))) {
+        var tag = m[0];
+        if (/^<DL\b/i.test(tag)) {
+          var parent = stack[stack.length - 1];
+          if (pendingName !== null) {
+            var folder = { name: pendingName, items: [], folders: [] };
+            parent.folders.push(folder);
+            stack.push(folder);
+            pendingName = null;
+          } else {
+            stack.push(parent);
+          }
+        } else if (/^<\/DL/i.test(tag)) {
+          if (stack.length > 1) stack.pop();
+        } else if (/^<H3\b/i.test(tag)) {
+          pendingName = decodeBookmarkText(m[1]) || "未命名文件夹";
+        } else {
+          pendingName = null;
+          var hrefMatch = String(m[2] || "").match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+          var rawHref = hrefMatch ? (hrefMatch[1] || hrefMatch[2] || hrefMatch[3] || "") : "";
+          var url = decodeBookmarkText(rawHref);
+          if (!url || /^(javascript|place|data|about|chrome|edge|file):/i.test(url)) continue;
+          var title = decodeBookmarkText(m[3]) || url;
+          stack[stack.length - 1].items.push({ title: title, url: url });
+        }
+      }
+      return root;
+    }
+
+    function collectFolderItems(folder) {
+      var out = (folder.items || []).slice();
+      (folder.folders || []).forEach(function (sub) {
+        out = out.concat(collectFolderItems(sub));
+      });
+      return out;
+    }
+
+    function folderToSection(folder) {
+      var direct = (folder.items || []).slice();
+      var groups = [];
+      (folder.folders || []).forEach(function (sub) {
+        var items = collectFolderItems(sub);
+        if (items.length) groups.push({ group: sub.name || "未命名分组", icon: "📁", items: items });
+      });
+      if (!direct.length && !groups.length) return null;
+      var section = { section: folder.name || "未命名分类", icon: "📁" };
+      if (direct.length) section.items = direct;
+      if (groups.length) section.groups = groups;
+      return section;
+    }
+
+    function dedupeBookmarkSections(sections) {
+      var seen = {};
+      var result = [];
+      function keep(item) {
+        var key = bookmarkUrlKey(item.url);
+        if (!key || seen[key]) return false;
+        seen[key] = true;
+        item.url = String(item.url || "").trim();
+        return true;
+      }
+      sections.forEach(function (section) {
+        var out = { section: section.section || "未命名分类", icon: section.icon || "📁" };
+        if (section.items && section.items.length) {
+          var its = section.items.filter(keep);
+          if (its.length) out.items = its;
+        }
+        if (section.groups && section.groups.length) {
+          var gs = [];
+          section.groups.forEach(function (group) {
+            var gItems = (group.items || []).filter(keep);
+            if (gItems.length) gs.push({ group: group.group || "未命名分组", icon: group.icon || "📁", items: gItems });
+          });
+          if (gs.length) out.groups = gs;
+        }
+        if (out.items || out.groups) result.push(out);
+      });
+      return result;
+    }
+
+    function bookmarkHTMLToSections(html) {
+      var root = parseBookmarkHTML(html);
+      var sections = [];
+      (root.folders || []).forEach(function (folder) {
+        if (isBrowserRootFolder(folder.name)) {
+          (folder.folders || []).forEach(function (sub) {
+            var sec = folderToSection(sub);
+            if (sec) sections.push(sec);
+          });
+          if ((folder.items || []).length) {
+            sections.push({ section: browserRootLabel(folder.name), icon: "⭐", items: folder.items.slice() });
+          }
+        } else {
+          var sec = folderToSection(folder);
+          if (sec) sections.push(sec);
+        }
+      });
+      if ((root.items || []).length) {
+        sections.push({ section: "收藏夹栏", icon: "⭐", items: root.items.slice() });
+      }
+      return dedupeBookmarkSections(sections);
+    }
+
+    function mergeBookmarkSections(base, incoming) {
+      var baseList = Array.isArray(base) ? base : [];
+      var seen = {};
+      function mark(items) {
+        (items || []).forEach(function (item) {
+          var key = bookmarkUrlKey(item && item.url);
+          if (key) seen[key] = true;
+        });
+      }
+      function keep(item) {
+        var key = bookmarkUrlKey(item && item.url);
+        if (!key || seen[key]) return false;
+        seen[key] = true;
+        item.url = String(item.url || "").trim();
+        return true;
+      }
+      baseList.forEach(function (sec) {
+        mark(sec.items);
+        (sec.groups || []).forEach(function (g) { mark(g.items); });
+      });
+
+      incoming.forEach(function (sec) {
+        var secName = String(sec.section || "").trim();
+        var target = null;
+        baseList.forEach(function (s) {
+          if (!target && String(s.section || "").trim() === secName) target = s;
+        });
+        if (!target) {
+          target = { section: sec.section || "未命名分类", icon: sec.icon || "📁" };
+          baseList.push(target);
+        }
+        (sec.items || []).forEach(function (item) {
+          if (!keep(item)) return;
+          if (!Array.isArray(target.items)) target.items = [];
+          target.items.push(item);
+        });
+        (sec.groups || []).forEach(function (group) {
+          var gName = String(group.group || "").trim();
+          var tg = null;
+          (target.groups || []).forEach(function (g) {
+            if (!tg && String(g.group || "").trim() === gName) tg = g;
+          });
+          if (!tg) {
+            if (!Array.isArray(target.groups)) target.groups = [];
+            tg = { group: group.group || "未命名分组", icon: group.icon || "📁", items: [] };
+            target.groups.push(tg);
+          }
+          (group.items || []).forEach(function (item) {
+            if (!keep(item)) return;
+            if (!Array.isArray(tg.items)) tg.items = [];
+            tg.items.push(item);
+          });
+        });
+      });
+      return baseList;
+    }
+
+    function countBookmarkSections(sections) {
+      var items = 0;
+      var groups = 0;
+      (sections || []).forEach(function (sec) {
+        items += (sec.items || []).length;
+        (sec.groups || []).forEach(function (g) {
+          groups++;
+          items += (g.items || []).length;
+        });
+      });
+      return { sections: (sections || []).length, groups: groups, items: items };
+    }
+
+    function openBookmarkModal() {
+      $("bmFile").value = "";
+      $("bmInfo").textContent = "";
+      var radios = document.getElementsByName("bmMode");
+      if (radios.length) radios[0].checked = true;
+      $("bmMask").hidden = false;
+    }
+    function closeBookmarkModal() {
+      $("bmMask").hidden = true;
+    }
+    function importBookmarkHTML() {
+      var input = $("bmFile");
+      var file = input.files && input.files[0];
+      if (!file) { $("bmInfo").textContent = "请先选择书签 HTML 文件"; return; }
+      var mode = "merge";
+      var radios = document.getElementsByName("bmMode");
+      for (var i = 0; i < radios.length; i++) {
+        if (radios[i].checked) mode = radios[i].value;
+      }
+      function handleText(text) {
+        try {
+          var imported = bookmarkHTMLToSections(String(text || ""));
+          if (!imported.length) {
+            $("bmInfo").textContent = "未解析到有效书签，请确认选择的是浏览器导出的书签 HTML 文件。";
+            return;
+          }
+          if (!Array.isArray(data)) data = [];
+          data = mode === "replace" ? imported : mergeBookmarkSections(data, imported);
+          renderSections();
+          var st = countBookmarkSections(imported);
+          var msg = "已导入 " + st.sections + " 个分类、" + st.groups + " 个分组、" + st.items + " 个站点（" +
+            (mode === "replace" ? "已替换现有数据" : "已合并去重") + "），记得点击“保存”。";
+          closeBookmarkModal();
+          alertInto($("alertBox"), msg, true);
+        } catch (e) {
+          $("bmInfo").textContent = "解析失败：" + (e && e.message ? e.message : e);
+        }
+      }
+      if (typeof file.text === "function") {
+        file.text().then(handleText).catch(function () { $("bmInfo").textContent = "文件读取失败"; });
+      } else {
+        var reader = new FileReader();
+        reader.onload = function () { handleText(String(reader.result || "")); };
+        reader.onerror = function () { $("bmInfo").textContent = "文件读取失败"; };
+        reader.readAsText(file, "UTF-8");
+      }
+    }
+
     /* ---------- 渲染 ---------- */
+    function itemsOf(si, gi) {
+      var sec = data[si];
+      if (!sec) return [];
+      if (gi === -1) {
+        if (!Array.isArray(sec.items)) sec.items = [];
+        return sec.items;
+      }
+      var group = (sec.groups || [])[gi];
+      if (!group) return [];
+      if (!Array.isArray(group.items)) group.items = [];
+      return group.items;
+    }
+
+    function countItems(section) {
+      var n = (section.items || []).length;
+      (section.groups || []).forEach(function (g) { n += (g.items || []).length; });
+      return n;
+    }
+
+    function targetNameOf(si, gi) {
+      if (gi === -1) return (data[si] && data[si].section) || "";
+      var group = ((data[si] && data[si].groups) || [])[gi];
+      return group ? (group.group || "") : "";
+    }
+
+    function renderItemRow(item, si, gi, ii) {
+      var row = document.createElement("div");
+      row.className = "item-row";
+      var icon = document.createElement("span");
+      icon.textContent = item.icon ? "🖼️" : "🔗";
+      row.appendChild(icon);
+      var t = document.createElement("span");
+      t.className = "t";
+      t.textContent = item.title || "(无标题)";
+      row.appendChild(t);
+      var d = document.createElement("span");
+      d.className = "d";
+      d.textContent = item.desc || "";
+      row.appendChild(d);
+      var u = document.createElement("span");
+      u.className = "u";
+      u.textContent = item.url || "";
+      row.appendChild(u);
+      var actions = document.createElement("div");
+      actions.className = "item-actions";
+      actions.innerHTML =
+        '<button class="mini" onclick="moveItem(' + si + ',' + gi + ',' + ii + ',-1)">↑</button>' +
+        '<button class="mini" onclick="moveItem(' + si + ',' + gi + ',' + ii + ',1)">↓</button>' +
+        '<button class="mini" onclick="editItem(' + si + ',' + gi + ',' + ii + ')">✏️</button>' +
+        '<button class="mini danger" onclick="deleteItem(' + si + ',' + gi + ',' + ii + ')">✕</button>';
+      row.appendChild(actions);
+      return row;
+    }
+
     function renderSections() {
       var box = $("sections");
       box.innerHTML = "";
@@ -462,9 +731,11 @@
         card.className = "section-card";
         var head = document.createElement("div");
         head.className = "section-head";
+        var groupCount = (section.groups || []).length;
         head.innerHTML =
           '<span class="name">' + esc(section.section || "未命名分类") + "</span>" +
-          '<span class="badge">' + (section.items || []).length + " 个站点</span>" +
+          '<span class="badge">' + countItems(section) + " 个站点</span>" +
+          (groupCount ? '<span class="badge">' + groupCount + " 个分组</span>" : "") +
           '<button class="mini" onclick="moveSection(' + si + ',-1)">↑</button>' +
           '<button class="mini" onclick="moveSection(' + si + ',1)">↓</button>' +
           '<button class="mini" onclick="editSection(' + si + ')">✏️ 重命名</button>' +
@@ -472,37 +743,39 @@
         card.appendChild(head);
 
         (section.items || []).forEach(function (item, ii) {
-          var row = document.createElement("div");
-          row.className = "item-row";
-          var icon = document.createElement("span");
-          icon.textContent = item.icon ? "🖼️" : "🔗";
-          row.appendChild(icon);
-          var t = document.createElement("span");
-          t.className = "t";
-          t.textContent = item.title || "(无标题)";
-          row.appendChild(t);
-          var d = document.createElement("span");
-          d.className = "d";
-          d.textContent = item.desc || "";
-          row.appendChild(d);
-          var u = document.createElement("span");
-          u.className = "u";
-          u.textContent = item.url || "";
-          row.appendChild(u);
-          var actions = document.createElement("div");
-          actions.className = "item-actions";
-          actions.innerHTML =
-            '<button class="mini" onclick="moveItem(' + si + ',' + ii + ',-1)">↑</button>' +
-            '<button class="mini" onclick="moveItem(' + si + ',' + ii + ',1)">↓</button>' +
-            '<button class="mini" onclick="editItem(' + si + ',' + ii + ')">✏️</button>' +
-            '<button class="mini danger" onclick="deleteItem(' + si + ',' + ii + ')">✕</button>';
-          row.appendChild(actions);
-          card.appendChild(row);
+          card.appendChild(renderItemRow(item, si, -1, ii));
+        });
+
+        (section.groups || []).forEach(function (group, gi) {
+          var groupCard = document.createElement("div");
+          groupCard.className = "group-card";
+          var gHead = document.createElement("div");
+          gHead.className = "group-head";
+          gHead.innerHTML =
+            '<span class="gname">' + esc(group.group || "未命名分组") + "</span>" +
+            '<span class="badge">' + (group.items || []).length + " 个站点</span>" +
+            '<button class="mini" onclick="moveGroup(' + si + ',' + gi + ',-1)">↑</button>' +
+            '<button class="mini" onclick="moveGroup(' + si + ',' + gi + ',1)">↓</button>' +
+            '<button class="mini" onclick="editGroup(' + si + ',' + gi + ')">✏️ 重命名</button>' +
+            '<button class="mini danger" onclick="deleteGroup(' + si + ',' + gi + ')">🗑️</button>';
+          groupCard.appendChild(gHead);
+
+          (group.items || []).forEach(function (item, ii) {
+            groupCard.appendChild(renderItemRow(item, si, gi, ii));
+          });
+
+          var gAdd = document.createElement("div");
+          gAdd.className = "add-row";
+          gAdd.innerHTML = '<button onclick="addItem(' + si + ',' + gi + ')">➕ 添加站点</button>';
+          groupCard.appendChild(gAdd);
+          card.appendChild(groupCard);
         });
 
         var add = document.createElement("div");
         add.className = "add-row";
-        add.innerHTML = '<button onclick="addItem(' + si + ')">➕ 添加站点</button>';
+        add.innerHTML =
+          '<button onclick="addItem(' + si + ',-1)">➕ 添加站点</button>' +
+          '<button onclick="addGroup(' + si + ')">➕ 添加二级分组</button>';
         card.appendChild(add);
         box.appendChild(card);
       });
@@ -535,34 +808,69 @@
       renderSections();
     }
 
+    /* ---------- 二级分组操作 ---------- */
+    function addGroup(si) {
+      modalType = "group";
+      editing = { sectionIndex: si, groupIndex: -1 };
+      $("modalTitle").textContent = "新建二级分组 → " + (data[si].section || "");
+      $("f_title").value = "";
+      openModal();
+    }
+    function editGroup(si, gi) {
+      modalType = "group";
+      editing = { sectionIndex: si, groupIndex: gi };
+      $("modalTitle").textContent = "重命名二级分组";
+      $("f_title").value = (data[si].groups[gi] && data[si].groups[gi].group) || "";
+      openModal();
+    }
+    function deleteGroup(si, gi) {
+      var group = data[si].groups[gi];
+      if (!group) return;
+      if (!confirm("确定删除分组「" + (group.group || "") + "」及其所有站点？")) return;
+      data[si].groups.splice(gi, 1);
+      renderSections();
+    }
+    function moveGroup(si, gi, dir) {
+      var groups = data[si].groups || [];
+      var target = gi + dir;
+      if (target < 0 || target >= groups.length) return;
+      var tmp = groups[gi]; groups[gi] = groups[target]; groups[target] = tmp;
+      renderSections();
+    }
+
     /* ---------- 站点操作 ---------- */
-    function addItem(si) {
+    function addItem(si, gi) {
       modalType = "item";
-      editing = { sectionIndex: si, itemIndex: -1 };
-      $("modalTitle").textContent = "添加站点 → " + data[si].section;
+      editing = { sectionIndex: si, groupIndex: gi, itemIndex: -1 };
+      $("modalTitle").textContent = "添加站点 → " + targetNameOf(si, gi);
       clearItemForm();
       openModal();
     }
-    function editItem(si, ii) {
+    function editItem(si, gi, ii) {
       modalType = "item";
-      editing = { sectionIndex: si, itemIndex: ii };
-      var item = data[si].items[ii];
-      $("modalTitle").textContent = "编辑站点 → " + data[si].section;
+      editing = { sectionIndex: si, groupIndex: gi, itemIndex: ii };
+      var item = itemsOf(si, gi)[ii];
+      if (!item) return;
+      $("modalTitle").textContent = "编辑站点 → " + targetNameOf(si, gi);
       $("f_title").value = item.title || "";
       $("f_url").value = item.url || "";
       $("f_intranet").value = item.intranet || "";
       $("f_desc").value = item.desc || "";
       $("f_keywords").value = item.keywords || item["data-desc"] || "";
       $("f_icon").value = item.icon || "";
+      updateIconPreview();
       openModal();
     }
-    function deleteItem(si, ii) {
-      if (!confirm("确定删除站点「" + (data[si].items[ii].title || "") + "」？")) return;
-      data[si].items.splice(ii, 1);
+    function deleteItem(si, gi, ii) {
+      var items = itemsOf(si, gi);
+      var item = items[ii];
+      if (!item) return;
+      if (!confirm("确定删除站点「" + (item.title || "") + "」？")) return;
+      items.splice(ii, 1);
       renderSections();
     }
-    function moveItem(si, ii, dir) {
-      var items = data[si].items;
+    function moveItem(si, gi, ii, dir) {
+      var items = itemsOf(si, gi);
       var target = ii + dir;
       if (target < 0 || target >= items.length) return;
       var tmp = items[ii]; items[ii] = items[target]; items[target] = tmp;
@@ -570,12 +878,45 @@
     }
 
     /* ---------- 弹窗 ---------- */
+    function updateIconPreview() {
+      var val = $("f_icon").value.trim();
+      var img = $("f_iconPreview");
+      if (val) {
+        img.src = val;
+        img.hidden = false;
+      } else {
+        img.hidden = true;
+        img.removeAttribute("src");
+      }
+    }
+    function clearIconInput() {
+      $("f_icon").value = "";
+      updateIconPreview();
+    }
+    function onIconFileChange(input) {
+      var file = input.files && input.files[0];
+      input.value = "";
+      if (!file) return;
+      NavAdmin.readIconFile(file)
+        .then(function (dataUrl) {
+          $("f_icon").value = dataUrl;
+          updateIconPreview();
+          alertInto($("alertBox"), "图标已处理，记得点击“保存”写入 D1", true);
+        })
+        .catch(function (e) {
+          alertInto($("alertBox"), "图标处理失败：" + (e && e.message ? e.message : e), false);
+        });
+    }
     function clearItemForm() {
       ["f_title", "f_url", "f_intranet", "f_desc", "f_keywords", "f_icon"].forEach(function (id) {
         $(id).value = "";
       });
+      updateIconPreview();
     }
     function openModal() {
+      var isItem = modalType === "item";
+      $("itemOnlyFields").hidden = !isItem;
+      $("f_titleLabel").textContent = modalType === "section" ? "分类名称 *" : (modalType === "group" ? "分组名称 *" : "标题 *");
       $("modalMask").hidden = false;
       $("f_title").focus();
     }
@@ -589,6 +930,13 @@
         if (!name) { alertInto($("alertBox"), "分类名不能为空", false); return; }
         if (editing.sectionIndex === -1) data.push({ section: name, icon: "📁", items: [] });
         else data[editing.sectionIndex].section = name;
+      } else if (modalType === "group") {
+        var gname = $("f_title").value.trim();
+        if (!gname) { alertInto($("alertBox"), "分组名不能为空", false); return; }
+        var sec = data[editing.sectionIndex];
+        if (!Array.isArray(sec.groups)) sec.groups = [];
+        if (editing.groupIndex === -1) sec.groups.push({ group: gname, icon: "📁", items: [] });
+        else sec.groups[editing.groupIndex].group = gname;
       } else {
         var title = $("f_title").value.trim();
         var url = $("f_url").value.trim();
@@ -598,8 +946,9 @@
         var icon = $("f_icon").value.trim();
         if (intranet) obj.intranet = intranet;
         if (icon) obj.icon = icon;
-        if (editing.itemIndex === -1) data[editing.sectionIndex].items.push(obj);
-        else data[editing.sectionIndex].items[editing.itemIndex] = obj;
+        var items = itemsOf(editing.sectionIndex, editing.groupIndex);
+        if (editing.itemIndex === -1) items.push(obj);
+        else items[editing.itemIndex] = obj;
       }
       closeModal();
       renderSections();
@@ -626,14 +975,15 @@
 
     $("modalSaveBtn").addEventListener("click", saveModal);
     $("pwdSaveBtn").addEventListener("click", savePwd);
+    $("f_icon").addEventListener("input", updateIconPreview);
     $("modalMask").addEventListener("click", function (e) { if (e.target === $("modalMask")) closeModal(); });
     $("pwdMask").addEventListener("click", function (e) { if (e.target === $("pwdMask")) closePwdModal(); });
+    $("bmMask").addEventListener("click", function (e) { if (e.target === $("bmMask")) closeBookmarkModal(); });
 
     /* ---------- 启动 ---------- */
     (function boot() {
       NavAdmin.setupStatus(true).then(function (status) {
         if (status.configured) {
-          mode = "backend";
           if (NavAdmin.getToken()) {
             NavAdmin.me()
               .then(function (res) { enterEditor(res.user.username); loadData(); })
@@ -643,13 +993,7 @@
             showAuthPanel();
           }
         } else {
-          mode = "github";
-          if (githubToken && shortPwd) {
-            enterEditor(null);
-            loadData();
-          } else {
-            showGithubPanel();
-          }
+          showConfigPanel();
         }
       });
     })();

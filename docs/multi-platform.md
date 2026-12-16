@@ -104,7 +104,9 @@ docker compose up -d
 因为是完全静态的，直接双击 `index.html` 也能在浏览器打开使用。
 需要说明：
 
-- 通过 `file://` 打开时，`links.json` 的 `fetch` 可能被浏览器拦截（CORS 限制）。
+- 通过 `file://` 打开时，页面无法访问 `/api` 接口，请使用 `wrangler dev` 或部署到 Workers。
+- 导航数据只保存在 Cloudflare D1 中，Vercel / Netlify / GitHub Pages 等纯静态平台无法提供数据接口，
+  建议使用 Cloudflare Workers 部署（见 `docs/cloudflare-deploy.md`）。
   建议用任意静态服务器预览：
 
   ```bash

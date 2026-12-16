@@ -70,7 +70,7 @@
     <main id="main-content"></main>
 
     <footer class="footer">
-      <span id="footerText">数据配置：links.json · 全局设置：config.js</span>
+      <span id="footerText">数据存储：Cloudflare D1 · 全局设置：config.js</span>
     </footer>
   </div>
 
@@ -124,8 +124,15 @@
         <input id="e_keywords" />
       </div>
       <div class="field">
-        <label>自定义图标（可选）</label>
-        <input id="e_icon" placeholder="留空则自动抓取 favicon" />
+        <label>自定义图标（可选，留空则自动获取一次）</label>
+        <div class="icon-input-row">
+          <img id="e_iconPreview" class="icon-preview" alt="" hidden />
+          <input id="e_icon" placeholder="图片 URL，或点击右侧上传" />
+          <button type="button" class="icon-mini-btn" id="e_iconPickBtn">📤 上传</button>
+          <button type="button" class="icon-mini-btn" id="e_iconClearBtn" title="清除图标">✕</button>
+        </div>
+        <input type="file" id="e_iconFile" accept="image/*" hidden />
+        <div class="field-hint">上传图片会自动压缩为 64×64 图标并随数据保存；自动获取失败后不再重试，可手动上传。</div>
       </div>
       <div class="modal-actions">
         <button id="editCancelBtn" type="button">取消</button>

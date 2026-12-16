@@ -101,5 +101,42 @@
     putData: function (links) {
       return api("/api/data", { method: "PUT", body: { links: links } });
     },
+
+    // 手动上传图标：把图片压缩成 64x64 PNG 的 Data URL，直接存入站点数据的 icon 字段
+    readIconFile: function (file) {
+      return new Promise(function (resolve, reject) {
+        if (!file) { reject(new Error("未选择文件")); return; }
+        if (!/^image\//i.test(file.type || "")) { reject(new Error("请选择图片文件")); return; }
+        if (file.size > 5 * 1024 * 1024) { reject(new Error("图片不能超过 5MB")); return; }
+        var reader = new FileReader();
+        reader.onerror = function () { reject(new Error("文件读取失败")); };
+        reader.onload = function () {
+          var img = new Image();
+          img.onload = function () {
+            try {
+              var size = 64;
+              var w = img.naturalWidth || img.width || size;
+              var h = img.naturalHeight || img.height || size;
+              var scale = Math.min(size / w, size / h);
+              var dw = Math.max(1, Math.round(w * scale));
+              var dh = Math.max(1, Math.round(h * scale));
+              var canvas = document.createElement("canvas");
+              canvas.width = size;
+              canvas.height = size;
+              var ctx = canvas.getContext("2d");
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = "high";
+              ctx.drawImage(img, Math.round((size - dw) / 2), Math.round((size - dh) / 2), dw, dh);
+              resolve(canvas.toDataURL("image/png"));
+            } catch (e) {
+              reject(new Error("图片处理失败"));
+            }
+          };
+          img.onerror = function () { reject(new Error("无法解析该图片")); };
+          img.src = String(reader.result || "");
+        };
+        reader.readAsDataURL(file);
+      });
+    },
   };
 })();
